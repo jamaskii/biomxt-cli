@@ -257,6 +257,20 @@ void test_read_pagination_ellipsis() {
     CHECK_CONTAINS(all.out, "[5]r5");
     CHECK_CONTAINS(all.out, "[6]c6");
     CHECK_NOT_CONTAINS(all.out, "...");
+
+    // Rows paginated while all columns are shown: the ellipsis row must not
+    // include an extra ellipsis column, so every table line has equal width.
+    auto rows_only = run_cli({"read", (g_tmp / "data.bmxt").string(), "-hr", "1", "-tr", "1", "-ac", "-m", "table"});
+    CHECK(rows_only.exit_code == 0);
+    CHECK_CONTAINS(rows_only.out, "[6]c6");
+    std::istringstream table_stream(rows_only.out);
+    std::string table_line;
+    size_t table_width = 0;
+    while (std::getline(table_stream, table_line)) {
+        if (table_width == 0) table_width = table_line.size();
+        CHECK(table_line.size() == table_width);
+    }
+    CHECK(table_width > 0);
 }
 
 void test_read_invalid_inputs() {
@@ -482,6 +496,25 @@ void test_binary_output() {
     CHECK(offset == out.size());
 }
 
+void test_utf8_table_names() {
+    // ASCII prefix + UTF-8 suffix must not trigger mixed-encoding warnings.
+    const std::string cols = "name," "\xE6\xA0\xB7\xE6\x9C\xAC" "A," "\xE6\xA0\xB7\xE6\x9C\xAC" "B\n";
+    const std::string row1 = "\xE5\xA4\x84\xE7\x90\x86" "1,1.5,2.5\n";
+    const std::string row2 = "\xE5\xA4\x84\xE7\x90\x86" "2,3.5,4.5\n";
+    write_file(g_tmp / "utf8.csv", cols + row1 + row2);
+    auto pack = run_cli({"pack", (g_tmp / "utf8.csv").string(), "-o", (g_tmp / "utf8.bmxt").string(), "-f"});
+    CHECK(pack.exit_code == 0);
+    auto table = run_cli({"read", (g_tmp / "utf8.bmxt").string(), "-m", "table", "-ar", "-ac"});
+    CHECK(table.exit_code == 0);
+    CHECK_CONTAINS(table.out, "\xE6\xA0\xB7\xE6\x9C\xAC" "A");
+    CHECK_CONTAINS(table.out, "\xE5\xA4\x84\xE7\x90\x86" "1");
+    CHECK_NOT_CONTAINS(table.out, "Multi-encoding");
+    CHECK_NOT_CONTAINS(table.err, "Multi-encoding");
+    auto csv = run_cli({"read", (g_tmp / "utf8.bmxt").string(), "-m", "csv"});
+    CHECK(csv.exit_code == 0);
+    CHECK_CONTAINS(csv.out, "\xE6\xA0\xB7\xE6\x9C\xAC" "A");
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -511,6 +544,7 @@ int main(int argc, char* argv[]) {
     test_same_path_guard();
     test_pack_dump_temp_file();
     test_csv_escaping();
+    test_utf8_table_names();
     test_help();
     test_binary_output();
 

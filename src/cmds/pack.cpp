@@ -204,8 +204,8 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
 
     // Convert
     biomxt::FileHeader header;
+    std::vector<std::string> warnings;
     try {
-        std::vector<std::string> warnings;
         switch (dtype) {
             case biomxt::DataType::INT16:
                 header = biomxt::csv_to_bmxt<int16_t>(input->value(), temp_output, block_width, block_height, sep, algo, warnings);
@@ -230,6 +230,11 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
             std::cerr << "Warning: " << warn << std::endl;
         }
     } catch (const std::exception &e) {
+        // Flush warnings collected before the failure (e.g. empty cell) so the
+        // user can see the actual cause alongside the parser error.
+        for (const std::string &warn : warnings) {
+            std::cerr << "Warning: " << warn << std::endl;
+        }
         biomxt::cli::remove_file_quiet(temp_output);
         std::cerr << "Error: " << e.what() << std::endl;
         return false;

@@ -582,7 +582,9 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                     for (size_t i = 0; i < head_col_count; i++) {
                         row_line += TrueString::String("...").fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
                     }
-                    row_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                    if (col_ellipsis) {
+                        row_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                    }
                     for (size_t i = 0; i < tail_col_count; i++) {
                         row_line += TrueString::String("...").fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
                     }
