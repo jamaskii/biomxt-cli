@@ -29,25 +29,28 @@ static void warn_duplicate_names(const std::string& bmxt_path) {
 
     const auto check = [](const char* kind, const std::vector<std::string>& names) {
         constexpr size_t kMaxReported = 20;
-        std::unordered_map<std::string, uint32_t> first_index;
-        std::unordered_map<std::string, uint32_t> counts;
+        struct Occurrence {
+            uint32_t first_index;
+            uint32_t count;
+        };
+        std::unordered_map<std::string, Occurrence> seen;
         std::vector<std::string> duplicated;
-        first_index.reserve(names.size());
-        counts.reserve(names.size());
+        seen.reserve(names.size());
         for (size_t i = 0; i < names.size(); ++i) {
             const std::string& name = names[i];
-            auto inserted = first_index.emplace(name, static_cast<uint32_t>(i));
-            uint32_t& count = counts[name];
-            ++count;
-            if (!inserted.second && count == 2) {
-                duplicated.push_back(name);
+            auto result = seen.try_emplace(name, Occurrence{static_cast<uint32_t>(i), 1});
+            if (!result.second) {
+                ++result.first->second.count;
+                if (result.first->second.count == 2) {
+                    duplicated.push_back(name);
+                }
             }
         }
         for (size_t i = 0; i < duplicated.size() && i < kMaxReported; ++i) {
-            const std::string& name = duplicated[i];
-            std::cerr << "Warning: Duplicate " << kind << " name [" << name
-                      << "] (first at index " << (first_index[name] + 1)
-                      << ", " << counts[name] << " occurrences); lookups return the first occurrence."
+            const Occurrence& occ = seen.find(duplicated[i])->second;
+            std::cerr << "Warning: Duplicate " << kind << " name [" << duplicated[i]
+                      << "] (first at index " << (occ.first_index + 1)
+                      << ", " << occ.count << " occurrences); lookups return the first occurrence."
                       << std::endl;
         }
         if (duplicated.size() > kMaxReported) {
