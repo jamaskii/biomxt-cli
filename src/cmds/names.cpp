@@ -60,7 +60,7 @@ bool biomxt::cli::read_names(cliapp::Command& cmd, size_t which) {
                 }
                 // Check bounds
                 const uint32_t max_count = which == 0 ? header->nrow : header->ncol;
-                if (ranger.front() < 1 || ranger.front() > max_count) {
+                if (ranger.first() < 1 || ranger.first() > max_count) {
                     std::cerr << "Warning: Invalid range [" << range_str << "] is out of bounds, will be ignored." << std::endl;
                     std::cerr << "The " << (which == 0 ? "row" : "column") << " bounds of specified BioMXt(.bmxt) file is 1" << " to " << max_count << std::endl;
                     continue;

@@ -55,6 +55,13 @@ public:
     size_t last() const noexcept  { return _valid ? _last : 0; }
 
     struct iterator {
+        // Required by std::iterator_traits (std::reverse_iterator, etc.).
+        using iterator_category = std::forward_iterator_tag;
+        using value_type        = size_t;
+        using difference_type   = std::ptrdiff_t;
+        using pointer           = const size_t*;
+        using reference         = size_t;
+
         size_t current;
         
         size_t operator*() const noexcept { return current; }
@@ -173,7 +180,7 @@ public:
 
 };
 
-std::ostream& operator<<(std::ostream& os, const Range& range) {
+inline std::ostream& operator<<(std::ostream& os, const Range& range) {
     os << range.to_string();
     return os;
 }
