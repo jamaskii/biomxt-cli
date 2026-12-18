@@ -10,7 +10,7 @@
 #include "biomxt/biomxt_file.hpp"
 #include "biomxt/biomxt_converter.hpp"
 #include "biomxt/utils/csv_parser.hpp"
-#include "biomxt/utils/true_string.hpp"
+#include "biomxt/cli/utils/display_string.hpp"
 #include "biomxt/struct/cells.hpp"
 #include "biomxt/cli/utils/path.hpp"
 #include "biomxt/cli/utils/format.hpp"
@@ -97,11 +97,11 @@ bool biomxt::cli::dump_command(cliapp::Command& cmd) {
     if (!header) {
         return fail("Error: Failed to get input file header.");
     }
-    std::cout << TrueString::String("Input file:").fix_width(20) << input->value() << std::endl;
+    std::cout << biomxt::cli::DisplayString("Input file:").fix_width(20) << input->value() << std::endl;
     std::cout << header->to_string();
-    std::cout << TrueString::String("Output file:").fix_width(20) << output << std::endl;
-    std::cout << TrueString::String("Separator:").fix_width(20) << sep << std::endl;
-    std::cout << TrueString::String("Cache memory limit:").fix_width(20) << bmxt.get_block_cache_memory_limit() / 1024.0 / 1024.0 << " MB" << std::endl;
+    std::cout << biomxt::cli::DisplayString("Output file:").fix_width(20) << output << std::endl;
+    std::cout << biomxt::cli::DisplayString("Separator:").fix_width(20) << sep << std::endl;
+    std::cout << biomxt::cli::DisplayString("Cache memory limit:").fix_width(20) << bmxt.get_block_cache_memory_limit() / 1024.0 / 1024.0 << " MB" << std::endl;
     
     uint64_t start_time = cliapp::get_timestamp();
 

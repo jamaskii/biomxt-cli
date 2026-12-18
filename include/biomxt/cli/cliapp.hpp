@@ -5,7 +5,7 @@
 #include <iostream>
 #include <optional>
 #include <chrono>
-#include "biomxt/utils/true_string.hpp"
+#include "biomxt/cli/utils/display_string.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -21,23 +21,23 @@ namespace cliapp {
              * @brief Get console encoding.
              * @return Encoding Console encoding.
              */
-            static TrueString::Encoding get_console_encoding() {
+            static biomxt::cli::DisplayString::Encoding get_console_encoding() {
 
                 // Detect console encoding from Windows console output page
                 #ifdef _WIN32
                     UINT cp = GetConsoleOutputCP();
-                    if (cp == 65001) return TrueString::Encoding::UTF8;
-                    if (cp == 936)   return TrueString::Encoding::GBK;
+                    if (cp == 65001) return biomxt::cli::DisplayString::Encoding::UTF8;
+                    if (cp == 936)   return biomxt::cli::DisplayString::Encoding::GBK;
                 #endif
 
                 const char* lang = getenv("LANG");
                 if (lang) {
                     std::string e = lang;
-                    if (e.find("UTF-8") != e.npos) return TrueString::Encoding::UTF8;
-                    if (e.find("GBK") != e.npos)   return TrueString::Encoding::GBK;
+                    if (e.find("UTF-8") != e.npos) return biomxt::cli::DisplayString::Encoding::UTF8;
+                    if (e.find("GBK") != e.npos)   return biomxt::cli::DisplayString::Encoding::GBK;
                 }
 
-                return TrueString::Encoding::UNKNOWN;
+                return biomxt::cli::DisplayString::Encoding::UNKNOWN;
             }
 
             /**
@@ -48,9 +48,9 @@ namespace cliapp {
              * @param padding_right Right padding.
              */
             static void printw(const std::string& text, size_t width, size_t padding_left = 0, size_t padding_right = 0) {
-                TrueString::String cs(text);
-                const std::string limited = cs.limit_width(width, TrueString::EllipsisPos::MIDDLE);
-                const size_t visual_width = TrueString::String(limited).get_visual_width();
+                biomxt::cli::DisplayString cs(text);
+                const std::string limited = cs.limit_width(width, biomxt::cli::DisplayString::EllipsisPos::MIDDLE);
+                const size_t visual_width = biomxt::cli::DisplayString(limited).get_visual_width();
                 std::cout << std::string(padding_left, ' ');
                 std::cout << limited;
                 if (visual_width < width) std::cout << std::string(width - visual_width, ' ');
@@ -208,25 +208,25 @@ namespace cliapp {
                 if (!_options.empty()) std::cout << " [options]";
                 std::cout << std::endl;
 
-                std::vector<TrueString::String> names;
+                std::vector<biomxt::cli::DisplayString> names;
                 std::vector<std::string> descs;
 
                 // Calculate max name width
                 size_t max_name_width = 0;
                 for (const Argument& arg : _arguments) {
-                    TrueString::String name = TrueString::String("  " + arg.name);
+                    biomxt::cli::DisplayString name = biomxt::cli::DisplayString("  " + arg.name);
                     if (name.get_visual_width() > max_name_width) max_name_width = name.get_visual_width();
                     names.push_back(name);
                     descs.push_back(arg.description);
                 }
                 for (const Option& opt : _options) {
-                    TrueString::String name = TrueString::String("  " + opt.name + ", " + opt.short_name);
+                    biomxt::cli::DisplayString name = biomxt::cli::DisplayString("  " + opt.name + ", " + opt.short_name);
                     if (name.get_visual_width() > max_name_width) max_name_width = name.get_visual_width();
                     names.push_back(name);
                     descs.push_back((opt.required ? "[required] " : "[optional] ") + opt.description);
                 }
                 const bool can_use_short_help = get_option("-h") == nullptr;
-                TrueString::String help_name = TrueString::String(can_use_short_help ? "  --help, -h" : "  --help");
+                biomxt::cli::DisplayString help_name = biomxt::cli::DisplayString(can_use_short_help ? "  --help, -h" : "  --help");
                 if (help_name.get_visual_width() > max_name_width) max_name_width = help_name.get_visual_width();
                 names.push_back(help_name);
                 descs.push_back("Print help message");
@@ -492,19 +492,19 @@ namespace cliapp {
                 std::cout << "Usage: " << name << " <command> [arguments] [options]" << std::endl;
                 std::cout << "Description: " << description << std::endl;
 
-                std::vector<TrueString::String> names;
+                std::vector<biomxt::cli::DisplayString> names;
                 std::vector<std::string> descs;
 
                 // Calculate max name width
                 size_t max_name_width = 0;
                 for (const Command* cmd : _commands) {
-                    TrueString::String name = TrueString::String(cmd->name);
+                    biomxt::cli::DisplayString name = biomxt::cli::DisplayString(cmd->name);
                     if (name.get_visual_width() > max_name_width) max_name_width = name.get_visual_width();
                     names.push_back(name);
                     descs.push_back(cmd->description);
                 }
                 for (const Option& opt : _options) {
-                    TrueString::String name = TrueString::String(opt.name + ", " + opt.short_name);
+                    biomxt::cli::DisplayString name = biomxt::cli::DisplayString(opt.name + ", " + opt.short_name);
                     if (name.get_visual_width() > max_name_width) max_name_width = name.get_visual_width();
                     names.push_back(name);
                     descs.push_back(opt.description);

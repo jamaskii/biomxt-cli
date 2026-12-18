@@ -5,7 +5,7 @@
 #include "biomxt/cli/utils/format.hpp"
 #include "biomxt/cli/utils/parse.hpp"
 #include <regex>
-#include "biomxt/utils/true_string.hpp"
+#include "biomxt/cli/utils/display_string.hpp"
 #include "biomxt/struct/cells.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -470,7 +470,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
             for (const size_t number : range) {
                 seen_rows++;
                 if (is_shown(seen_rows, head_row_count, specified_rows_sum, tail_row_count)) {
-                    size_t width = TrueString::String("[" + std::to_string(number) + "]" + bmxt.get_row_names()[number-1]).get_visual_width();
+                    size_t width = biomxt::cli::DisplayString("[" + std::to_string(number) + "]" + bmxt.get_row_names()[number-1]).get_visual_width();
                     if (width > col_0_width) col_0_width = width;
                 }
             }
@@ -481,7 +481,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
             for (const size_t number : range) {
                 seen_cols++;
                 if (is_shown(seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
-                    size_t width = TrueString::String("[" + std::to_string(number) + "]" + bmxt.get_column_names()[number-1]).get_visual_width();
+                    size_t width = biomxt::cli::DisplayString("[" + std::to_string(number) + "]" + bmxt.get_column_names()[number-1]).get_visual_width();
                     if (width > col_x_width) col_x_width = width;
                 }
             }
@@ -544,15 +544,15 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                 seen_cols++;
                 if (!is_shown(seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
                     if (!shown_ellipsis && col_ellipsis) {
-                        colnames_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                        colnames_line += biomxt::cli::DisplayString("...").fix_width(ellipsis_col_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                         shown_ellipsis = true;
                     }
                 } else {
                     const std::string col_name = bmxt.get_column_names()[col_num-1];
                     if (mode == OutputMode::TABLE) {
                         const std::string col_num_str = "[" + std::to_string(col_num) + "]";
-                        const TrueString::String colname_cell = TrueString::String(col_num_str + col_name);
-                        colnames_line += colname_cell.fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                        const biomxt::cli::DisplayString colname_cell = biomxt::cli::DisplayString(col_num_str + col_name);
+                        colnames_line += colname_cell.fix_width(col_x_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                     } else {
                         colnames_line += separator;
                         colnames_line += biomxt::cli::escape_csv_field(col_name, separator);
@@ -578,15 +578,15 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
             // Ellipsis row
             if (!is_shown(seen_rows, head_row_count, specified_rows_sum, tail_row_count)) {
                 if (!shown_row_ellipsis && row_ellipsis) {
-                    row_line += TrueString::String("...").fix_width(col_0_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::LEFT);
+                    row_line += biomxt::cli::DisplayString("...").fix_width(col_0_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::LEFT);
                     for (size_t i = 0; i < head_col_count; i++) {
-                        row_line += TrueString::String("...").fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                        row_line += biomxt::cli::DisplayString("...").fix_width(col_x_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                     }
                     if (col_ellipsis) {
-                        row_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                        row_line += biomxt::cli::DisplayString("...").fix_width(ellipsis_col_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                     }
                     for (size_t i = 0; i < tail_col_count; i++) {
-                        row_line += TrueString::String("...").fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                        row_line += biomxt::cli::DisplayString("...").fix_width(col_x_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                     }
                     shown_row_ellipsis = true;
                     std::cout << row_line << std::endl;
@@ -596,7 +596,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                 // Row name
                 const std::string row_name = bmxt.get_row_names()[row_num - 1];
                 if (mode == OutputMode::TABLE) {
-                    row_line += TrueString::String("[" + std::to_string(row_num) + "]" + row_name).fix_width(col_0_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::LEFT);
+                    row_line += biomxt::cli::DisplayString("[" + std::to_string(row_num) + "]" + row_name).fix_width(col_0_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::LEFT);
                 } else if (mode == OutputMode::CSV || mode == OutputMode::TSV) {
                     row_line += biomxt::cli::escape_csv_field(row_name, separator);
                 }
@@ -625,13 +625,13 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                             seen_cols++;
                             if (!is_shown(seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
                                 if (!shown_col_ellipsis && col_ellipsis) {
-                                    row_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                                    row_line += biomxt::cli::DisplayString("...").fix_width(ellipsis_col_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                                     shown_col_ellipsis = true;
                                 }
                             } else {
                                 const auto& cell = cells[col_num - 1];
                                 if (mode == OutputMode::TABLE) {
-                                    row_line += TrueString::String(biomxt::cli::format_cell(cell)).fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                                    row_line += biomxt::cli::DisplayString(biomxt::cli::format_cell(cell)).fix_width(col_x_width, biomxt::cli::DisplayString::EllipsisPos::RIGHT, biomxt::cli::DisplayString::Alignment::MIDDLE);
                                 } else {
                                     row_line += separator;
                                     row_line += biomxt::cli::format_cell(cell);

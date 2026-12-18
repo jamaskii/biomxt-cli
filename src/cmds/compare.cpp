@@ -8,7 +8,7 @@
 #include <iostream>
 #include "biomxt/biomxt_file.hpp"
 #include "biomxt/biomxt_converter.hpp"
-#include "biomxt/utils/true_string.hpp"
+#include "biomxt/cli/utils/display_string.hpp"
 #include "biomxt/cli/utils/format.hpp"
 #include "biomxt/struct/cells.hpp"
 
@@ -36,7 +36,7 @@ constexpr size_t kTableWidth =
  */
 void print_value(const std::string& text, const size_t width) {
     std::cout << text;
-    const size_t visual_width = TrueString::String(text).get_visual_width();
+    const size_t visual_width = biomxt::cli::DisplayString(text).get_visual_width();
     if (visual_width < width) {
         std::cout << std::string(width - visual_width, ' ');
     } else {
