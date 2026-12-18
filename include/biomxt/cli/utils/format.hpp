@@ -53,4 +53,31 @@ std::string format_cell(T value) {
     return std::to_string(value);
 }
 
+/**
+ * @brief Escape a text field for CSV/TSV output.
+ *
+ * Quotes the field only when it contains the separator, a double quote,
+ * or a line break, matching the quoting rules accepted by csv_parse_line.
+ */
+inline std::string escape_csv_field(const std::string& field, const char separator) {
+    bool needs_quote = false;
+    for (const char c : field) {
+        if (c == separator || c == '"' || c == '\n' || c == '\r') {
+            needs_quote = true;
+            break;
+        }
+    }
+    if (!needs_quote) return field;
+
+    std::string quoted;
+    quoted.reserve(field.size() + 2);
+    quoted.push_back('"');
+    for (const char c : field) {
+        if (c == '"') quoted += "\"\"";
+        else quoted.push_back(c);
+    }
+    quoted.push_back('"');
+    return quoted;
+}
+
 } // namespace biomxt::cli

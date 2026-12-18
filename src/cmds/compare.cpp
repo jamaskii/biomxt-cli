@@ -3,6 +3,7 @@
 #include <vector>
 #include <filesystem>
 #include <cstring>
+#include <cctype>
 #include <type_traits>
 #include <iostream>
 #include "biomxt/biomxt_file.hpp"
@@ -38,6 +39,9 @@ void print_value(const std::string& text, const size_t width) {
     const size_t visual_width = TrueString::String(text).get_visual_width();
     if (visual_width < width) {
         std::cout << std::string(width - visual_width, ' ');
+    } else {
+        // Full-width value: keep at least one space before the next column.
+        std::cout << ' ';
     }
 }
 
@@ -78,25 +82,8 @@ CompareStatus compare_two_bmxts(const std::string& input1_path, const std::strin
 
     bool has_diff = false;
 
-    // Magic difference is intolerable
-    if (std::memcmp(header1->magic, header2->magic, 4) != 0) {
-        if (show_diff) {
-            std::cerr << "Difference in magic number: input1 is "
-                      << std::string(header1->magic, 4) << ", input2 is "
-                      << std::string(header2->magic, 4) << std::endl;
-        }
-        has_diff = true;
-        return CompareStatus::DIFFERENT;
-    }
-
-    // Version difference is intolerable
-    if (header1->version != header2->version) {
-        if (show_diff) {
-            std::cerr << "Difference in version: input1 is " << header1->version
-                      << ", input2 is " << header2->version << std::endl;
-        }
-        return CompareStatus::DIFFERENT;
-    }
+    // Magic and version are validated when opening the file (BiomxtFile
+    // rejects any other magic/version), so no need to compare them here.
 
     // Data type difference is intolerable
     if (header1->dtype != header2->dtype) {
@@ -237,6 +224,13 @@ int biomxt::cli::compare_command(cliapp::Command& cmd) {
 
     const bool show_diff = show_diff_opt && show_diff_opt->provided();
     const bool lazy = lazy_opt && lazy_opt->provided();
+
+    auto lowercase = [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    ext1 = lowercase(ext1);
+    ext2 = lowercase(ext2);
 
     if (!(ext1 == ext2 && ext1 == ".bmxt")) {
         std::cerr << "Error: Input1 and Input2 must be the same type. Only BMXT files are supported for other file types." << std::endl;

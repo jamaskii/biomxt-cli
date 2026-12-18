@@ -52,15 +52,17 @@ biomxt <command> [arguments] [options]
 | --- | --- |
 | `pack <input>` | 将 CSV/TSV 打包为 `.bmxt`（`-o`, `-w`, `-h`, `-a zstd(default)/gzip/lz4`, `-s`, `-t`, `-f`）；遇到重复的行名/列名会告警，按名称查找时使用首次出现的位置 |
 | `dump <input>` | 将 `.bmxt` 导出为 CSV/TSV（`-o`, `-s`, `-f`） |
-| `read <input>` | 读取指定行列（`-r`, `-R`, `-c`, `-C`, `-m`, `-hr`, `-tr`, `-hc`, `-tc`, `-ar`, `-ac`） |
-| `colnames <input>` | 读取列名（`-n`, `-e`, `-c`） |
-| `rownames <input>` | 读取行名（`-n`, `-e`, `-c`） |
+| `read <input>` | 读取指定行列（`-r`, `-R`, `-c`, `-C`, `-m`, `-hr`, `-tr`, `-hc`, `-tc`, `-ar`, `-ac`, `--unique-rows`, `--unique-cols`）；重复选择默认保留并重复输出，可用 `--unique-rows` / `--unique-cols` 去重 |
+| `colnames <input>` | 读取列名（`-n`, `-e`, `-c`；不指定 `-n`/`-e` 时列出全部列名） |
+| `rownames <input>` | 读取行名（`-n`, `-e`, `-c`；不指定 `-n`/`-e` 时列出全部行名） |
 | `compare <input1> <input2>` | 比较两个 `.bmxt` 文件（`-d`, `-l`） |
 | `header <input>` | 读取 `.bmxt` 文件头 |
 
 查看帮助：`biomxt --help`；查看子命令帮助：`biomxt <command> --help`（`pack` 的 `-h` 是 `--block-height` 的简写，请使用 `--help`）。查看版本：`biomxt --version`。
 
 `compare` 退出码：`0` 表示内容一致，`1` 表示发现差异，`2` 表示参数或文件读取错误。
+
+`read`/`dump` 的 CSV/TSV 输出会对包含分隔符、引号或换行的行名/列名按 RFC 4180 规则加引号并转义（数值字段不转义）。`dump` 未指定 `-s` 时按输出文件扩展名选择分隔符（`.tsv` 用制表符，其余用逗号）。
 
 ### `read -m binary` 输出格式
 

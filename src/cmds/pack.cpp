@@ -99,6 +99,13 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
         std::cerr << "Error: Output file cannot be the same as input file." << std::endl;
         return false;
     }
+    // Convert into a temporary file first and rename on success, so that a
+    // failed conversion never leaves a partial output or destroys an existing one.
+    const std::string temp_output = output + ".temp";
+    if (biomxt::cli::same_file(input->value(), temp_output)) {
+        std::cerr << "Error: Temporary output file cannot be the same as input file." << std::endl;
+        return false;
+    }
     
     // Check output file exists
     const cliapp::Option* overwrite_opt = cmd.get_option("--overwrite");
@@ -201,19 +208,19 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
         std::vector<std::string> warnings;
         switch (dtype) {
             case biomxt::DataType::INT16:
-                header = biomxt::csv_to_bmxt<int16_t>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                header = biomxt::csv_to_bmxt<int16_t>(input->value(), temp_output, block_width, block_height, sep, algo, warnings);
                 break;
             case biomxt::DataType::INT32:
-                header = biomxt::csv_to_bmxt<int32_t>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                header = biomxt::csv_to_bmxt<int32_t>(input->value(), temp_output, block_width, block_height, sep, algo, warnings);
                 break;
             case biomxt::DataType::INT64:
-                header = biomxt::csv_to_bmxt<int64_t>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                header = biomxt::csv_to_bmxt<int64_t>(input->value(), temp_output, block_width, block_height, sep, algo, warnings);
                 break;
             case biomxt::DataType::FLOAT32:
-                header = biomxt::csv_to_bmxt<float>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                header = biomxt::csv_to_bmxt<float>(input->value(), temp_output, block_width, block_height, sep, algo, warnings);
                 break;
             case biomxt::DataType::FLOAT64:
-                header = biomxt::csv_to_bmxt<double>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                header = biomxt::csv_to_bmxt<double>(input->value(), temp_output, block_width, block_height, sep, algo, warnings);
                 break;
             default:
                 throw std::runtime_error("biomxt::csv_to_bmxt: Invalid data type.");
@@ -223,7 +230,13 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
             std::cerr << "Warning: " << warn << std::endl;
         }
     } catch (const std::exception &e) {
+        biomxt::cli::remove_file_quiet(temp_output);
         std::cerr << "Error: " << e.what() << std::endl;
+        return false;
+    }
+    if (!biomxt::cli::rename_replace(temp_output, output)) {
+        biomxt::cli::remove_file_quiet(temp_output);
+        std::cerr << "Error: Failed to replace output file [" << output << "]." << std::endl;
         return false;
     }
 

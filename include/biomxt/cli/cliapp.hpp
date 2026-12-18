@@ -223,7 +223,7 @@ namespace cliapp {
                     TrueString::String name = TrueString::String("  " + opt.name + ", " + opt.short_name);
                     if (name.get_visual_width() > max_name_width) max_name_width = name.get_visual_width();
                     names.push_back(name);
-                    descs.push_back(opt.required ? "[required] " : "[optional] " + opt.description);
+                    descs.push_back((opt.required ? "[required] " : "[optional] ") + opt.description);
                 }
                 const bool can_use_short_help = get_option("-h") == nullptr;
                 TrueString::String help_name = TrueString::String(can_use_short_help ? "  --help, -h" : "  --help");

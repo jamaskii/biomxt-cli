@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <unordered_set>
 
 
 #ifdef _WIN32
@@ -65,7 +66,7 @@ void pick_ranges(const std::vector<std::string>& opt_values, const biomxt::FileH
             // Check format
             if (ranger.empty()) ranger = Range(range_str + '-' + range_str);
             if (ranger.empty()) {
-                std::cout << "Warning: Invalid range [" << range_str << "] will be ignored." << std::endl;
+                std::cerr << "Warning: Invalid range [" << range_str << "] will be ignored." << std::endl;
                 continue;
             }
             // Check bounds
@@ -110,6 +111,26 @@ bool pick_single(const std::vector<std::string>& opt_values, const biomxt::Biomx
         }
     }
     return true;
+}
+
+/**
+ * @brief Remove duplicated indices while keeping first-occurrence order.
+ */
+void make_unique(std::vector<Range>& ranges, size_t& specified_sum) {
+    std::unordered_set<size_t> seen;
+    std::vector<Range> unique_ranges;
+    unique_ranges.reserve(ranges.size());
+    size_t total = 0;
+    for (const auto& range : ranges) {
+        for (const size_t value : range) {
+            if (seen.insert(value).second) {
+                unique_ranges.emplace_back(value);
+                total++;
+            }
+        }
+    }
+    ranges = std::move(unique_ranges);
+    specified_sum = total;
 }
 
 /**
@@ -333,6 +354,12 @@ bool pick_specified(
             specified_ranges.emplace_back(1, is_row ? header.nrow : header.ncol);
             specified_sum = is_row ? header.nrow : header.ncol;
         }
+        // Optionally drop duplicated indices; by default duplicates are kept
+        // so that e.g. overlapping ranges are output repeatedly.
+        const cliapp::Option* unique_opt = cmd.get_option(is_row ? "--unique-rows" : "--unique-cols");
+        if (selection_requested && unique_opt && unique_opt->provided()) {
+            make_unique(specified_ranges, specified_sum);
+        }
         // Check --head-rows/--tail-rows or --head-cols/--tail-cols
         const cliapp::Option* head_opt = cmd.get_option(is_row ? "--head-rows" : "--head-cols");
         const cliapp::Option* tail_opt = cmd.get_option(is_row ? "--tail-rows" : "--tail-cols");
@@ -499,6 +526,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
 
     // Print table header
     const size_t ellipsis_col_width = 5;
+    const char separator = mode == OutputMode::CSV ? ',' : mode == OutputMode::TSV ? '\t' : ' ';
     size_t header_line_width = 0;
     if (mode == OutputMode::TABLE || mode == OutputMode::CSV || mode == OutputMode::TSV) {
         // Dash line
@@ -526,8 +554,8 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                         const TrueString::String colname_cell = TrueString::String(col_num_str + col_name);
                         colnames_line += colname_cell.fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
                     } else {
-                        colnames_line += mode == OutputMode::CSV ? "," : "\t";
-                        colnames_line += col_name;
+                        colnames_line += separator;
+                        colnames_line += biomxt::cli::escape_csv_field(col_name, separator);
                     }
                 }
             }
@@ -543,7 +571,6 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
     std::vector<char> compress_buffer;
     size_t seen_rows = 0;
     bool shown_row_ellipsis = false;
-    const char separator = mode == OutputMode::CSV ? ',' : mode == OutputMode::TSV ? '\t' : ' ';
     for (const auto& range : specified_rows) {
         for (const size_t row_num : range) {
             seen_rows++;
@@ -569,7 +596,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                 if (mode == OutputMode::TABLE) {
                     row_line += TrueString::String("[" + std::to_string(row_num) + "]" + row_name).fix_width(col_0_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::LEFT);
                 } else if (mode == OutputMode::CSV || mode == OutputMode::TSV) {
-                    row_line += row_name;
+                    row_line += biomxt::cli::escape_csv_field(row_name, separator);
                 }
 
                 // Row cells

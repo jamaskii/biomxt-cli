@@ -43,9 +43,22 @@ bool biomxt::cli::read_names(cliapp::Command& cmd, size_t which) {
 
     size_t total_count = 0;
 
-    // Print names from numbers option
     const auto* numbers_opt = cmd.get_option("--numbers");
-    if (numbers_opt && numbers_opt->provided()) {
+    const auto* regex_opt = cmd.get_option("--regex");
+    const bool has_numbers = numbers_opt && numbers_opt->provided();
+    const bool has_regex = regex_opt && regex_opt->provided();
+
+    // Without -n or -e, list all names.
+    if (!has_numbers && !has_regex) {
+        const auto& names = which == 0 ? bmxt.get_row_names() : bmxt.get_column_names();
+        for (size_t index = 0; index < names.size(); ++index) {
+            if (!count_only) std::cout << "[" << index + 1 << "] " << names[index] << " " << std::endl;
+            total_count++;
+        }
+    }
+
+    // Print names from numbers option
+    if (has_numbers) {
         // Get "1,5,8-15"
         for (const auto& num_opt_value : numbers_opt->values()) {
             // Split to ["1", "5", "8-15"]
@@ -55,7 +68,7 @@ bool biomxt::cli::read_names(cliapp::Command& cmd, size_t which) {
                 // Check format
                 if (ranger.empty()) ranger = Range(range_str + '-' + range_str);
                 if (ranger.empty()) {
-                    std::cout << "Warning: Invalid range [" << range_str << "] will be ignored." << std::endl;
+                    std::cerr << "Warning: Invalid range [" << range_str << "] will be ignored." << std::endl;
                     continue;
                 }
                 // Check bounds
@@ -80,8 +93,7 @@ bool biomxt::cli::read_names(cliapp::Command& cmd, size_t which) {
     }
 
     // Print names from regex option
-    const auto* regex_opt = cmd.get_option("--regex");
-    if (regex_opt && regex_opt->provided()) {
+    if (has_regex) {
         const auto& names = which == 0 ? bmxt.get_row_names() : bmxt.get_column_names();
         for (const auto& regex_opt_value : regex_opt->values()) {
             try {

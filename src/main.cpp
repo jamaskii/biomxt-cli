@@ -37,7 +37,7 @@ int main(int argc, char *argv[])
     cliapp::Command dump = cliapp::Command("dump", "Dump BioMXt(.bmxt) file to CSV/TSV format");
     dump.add_argument(cliapp::Argument("input", "Input file path"));
     dump.add_option(cliapp::Option::option_with_value("--output", "-o", "Output file path", ""));
-    dump.add_option(cliapp::Option::option_with_value("--separator", "-s", "Separator: ',' or '\\t'. default: comma", ","));
+    dump.add_option(cliapp::Option::option_with_value("--separator", "-s", "Separator: ',' or '\\t'. Default: detect by output extension (.tsv -> tab), comma otherwise", ","));
     dump.add_option(cliapp::Option::option_without_value("--overwrite", "-f", "Overwrite output file if exists"));
 
     cliapp::Command read = cliapp::Command("read", "Read cells from BioMXt(.bmxt) file.");
@@ -53,6 +53,8 @@ int main(int argc, char *argv[])
     read.add_option(cliapp::Option::option_with_value("--tail-cols", "-tc", "Show tail x matched columns, default: table: 2, line/binary: max.", "2"));
     read.add_option(cliapp::Option::option_without_value("--all-rows", "-ar", "Show all rows"));
     read.add_option(cliapp::Option::option_without_value("--all-cols", "-ac", "Show all columns"));
+    read.add_option(cliapp::Option::option_without_value("--unique-rows", "-ur", "Remove duplicated selected rows (default: keep duplicates)"));
+    read.add_option(cliapp::Option::option_without_value("--unique-cols", "-uc", "Remove duplicated selected columns (default: keep duplicates)"));
 
     cliapp::Command colnames = cliapp::Command("colnames", "Read column names from BioMXt(.bmxt) file");
     colnames.add_argument(cliapp::Argument("input", "Input BioMXt(.bmxt) file path"));

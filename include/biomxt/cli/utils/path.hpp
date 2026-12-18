@@ -33,4 +33,29 @@ inline bool same_file(const std::string& a, const std::string& b) {
     return canonical_a == canonical_b;
 }
 
+/**
+ * @brief Remove a file if it exists, ignoring errors.
+ */
+inline void remove_file_quiet(const std::string& path) noexcept {
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+/**
+ * @brief Rename `from` onto `to`, replacing `to` if it already exists.
+ *
+ * On POSIX this is an atomic rename. On Windows rename does not replace an
+ * existing file, so fall back to removing the target first.
+ */
+inline bool rename_replace(const std::string& from, const std::string& to) noexcept {
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    if (!ec) return true;
+    std::error_code remove_ec;
+    std::filesystem::remove(to, remove_ec);
+    ec.clear();
+    std::filesystem::rename(from, to, ec);
+    return !ec;
+}
+
 } // namespace biomxt::cli

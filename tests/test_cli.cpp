@@ -217,6 +217,23 @@ void test_read_selection_and_formatting() {
     CHECK_CONTAINS(table_wide.out, "1234567.89");
     CHECK_CONTAINS(table_wide.out, "-9876543.21");
     CHECK_CONTAINS(table_wide.out, "0.000123456789");
+
+    // Duplicated selections are kept by default, --unique-cols removes them
+    // while preserving first-occurrence order.
+    auto dup_cols = run_cli({"read", (g_tmp / "data.bmxt").string(), "-c", "1-2,2-3", "-r", "1", "-m", "csv"});
+    CHECK(dup_cols.exit_code == 0);
+    CHECK_CONTAINS(dup_cols.out, ",c1,c2,c2,c3\n");
+    CHECK_CONTAINS(dup_cols.out, "r1,1234567.89,-9876543.21,-9876543.21,0.1\n");
+
+    auto unique_cols = run_cli({"read", (g_tmp / "data.bmxt").string(), "-c", "1-2,2-3", "-r", "1", "--unique-cols", "-m", "csv"});
+    CHECK(unique_cols.exit_code == 0);
+    CHECK_CONTAINS(unique_cols.out, ",c1,c2,c3\n");
+    CHECK_CONTAINS(unique_cols.out, "r1,1234567.89,-9876543.21,0.1\n");
+
+    auto unique_rows = run_cli({"read", (g_tmp / "data.bmxt").string(), "-r", "1,1,2", "--unique-rows", "-c", "1", "-m", "csv"});
+    CHECK(unique_rows.exit_code == 0);
+    CHECK_CONTAINS(unique_rows.out, "r1,1234567.89\nr2,1\n");
+    CHECK_NOT_CONTAINS(unique_rows.out, "r1,1234567.89\nr1");
 }
 
 void test_read_pagination_ellipsis() {
@@ -279,6 +296,17 @@ void test_names_command() {
     auto regex_count = run_cli({"colnames", (g_tmp / "data.bmxt").string(), "-e", "c[24]", "-c"});
     CHECK(regex_count.exit_code == 0);
     CHECK_CONTAINS(regex_count.out, "2\n");
+
+    // Without -n/-e, list all names.
+    auto all_colnames = run_cli({"colnames", (g_tmp / "data.bmxt").string()});
+    CHECK(all_colnames.exit_code == 0);
+    CHECK_CONTAINS(all_colnames.out, "[1] c1");
+    CHECK_CONTAINS(all_colnames.out, "[6] c6");
+    CHECK_CONTAINS(all_colnames.out, "In total: 6 items.");
+
+    auto all_rownames = run_cli({"rownames", (g_tmp / "data.bmxt").string(), "-c"});
+    CHECK(all_rownames.exit_code == 0);
+    CHECK(all_rownames.out == "5\n");
 }
 
 void test_compare() {
@@ -339,6 +367,53 @@ void test_same_path_guard() {
     CHECK(dump_same.exit_code == 1);
     CHECK_CONTAINS(dump_same.err, "same as input file");
     CHECK(read_file(g_tmp / "same.bmxt") == bmxt_bytes);
+}
+
+void test_pack_dump_temp_file() {
+    // Failed conversion must not leave a temp file or clobber an existing output.
+    write_file(g_tmp / "bad.csv", ",a,b\nr1,1\n");
+    write_file(g_tmp / "keep_out.bmxt", "sentinel");
+    auto bad_pack = run_cli({"pack", (g_tmp / "bad.csv").string(), "-o", (g_tmp / "keep_out.bmxt").string(), "-f"});
+    CHECK(bad_pack.exit_code == 1);
+    CHECK(read_file(g_tmp / "keep_out.bmxt") == "sentinel");
+    CHECK(!fs::exists(g_tmp / "keep_out.bmxt.temp"));
+
+    // Successful pack replaces the existing output and leaves no temp file.
+    auto good_pack = run_cli({"pack", (g_tmp / "data.csv").string(), "-o", (g_tmp / "keep_out.bmxt").string(), "-t", "float64", "-f"});
+    CHECK(good_pack.exit_code == 0);
+    CHECK(!fs::exists(g_tmp / "keep_out.bmxt.temp"));
+    CHECK(read_file(g_tmp / "keep_out.bmxt") != "sentinel");
+}
+
+void test_csv_escaping() {
+    // Column and row names containing separators/quotes are quoted on output.
+    write_file(g_tmp / "escape.csv",
+        "name,\"a,1\",\"b\"\"q\"\n"
+        "\"r,1\",1,2\n"
+        "r2,3,4\n");
+    auto pack = run_cli({"pack", (g_tmp / "escape.csv").string(), "-o", (g_tmp / "escape.bmxt").string(), "-t", "int32", "-f"});
+    CHECK(pack.exit_code == 0);
+
+    auto csv = run_cli({"read", (g_tmp / "escape.bmxt").string(), "-m", "csv"});
+    CHECK(csv.exit_code == 0);
+    CHECK_CONTAINS(csv.out, ",\"a,1\",\"b\"\"q\"\n");
+    CHECK_CONTAINS(csv.out, "\"r,1\",1,2\n");
+    CHECK_CONTAINS(csv.out, "r2,3,4\n");
+
+    auto dump = run_cli({"dump", (g_tmp / "escape.bmxt").string(), "-o", (g_tmp / "escape_out.tsv").string(), "-f"});
+    CHECK(dump.exit_code == 0);
+    const std::string dumped = read_file(g_tmp / "escape_out.tsv");
+    // .tsv output defaults to tab separator; the column name with a quote is
+    // still quoted, while names containing only commas are left unquoted.
+    CHECK_CONTAINS(dumped, "\ta,1\t\"b\"\"q\"\n");
+    CHECK_CONTAINS(dumped, "r,1\t1\t2\n");
+
+    // Repacking the dumped TSV round-trips the names and values.
+    auto repack = run_cli({"pack", (g_tmp / "escape_out.tsv").string(), "-o", (g_tmp / "escape2.bmxt").string(), "-t", "int32", "-f"});
+    CHECK(repack.exit_code == 0);
+    auto dump2 = run_cli({"dump", (g_tmp / "escape2.bmxt").string(), "-o", (g_tmp / "escape_out2.tsv").string(), "-f"});
+    CHECK(dump2.exit_code == 0);
+    CHECK(read_file(g_tmp / "escape_out2.tsv") == dumped);
 }
 
 void test_help() {
@@ -434,6 +509,8 @@ int main(int argc, char* argv[]) {
     test_names_command();
     test_compare();
     test_same_path_guard();
+    test_pack_dump_temp_file();
+    test_csv_escaping();
     test_help();
     test_binary_output();
 
