@@ -191,6 +191,7 @@ namespace cliapp {
 
         protected:
             bool _provided = false;
+            bool _help_requested = false;
 
         public:
             const std::string name;
@@ -198,6 +199,8 @@ namespace cliapp {
 
             Command(std::string name, std::string description)
                 : name(name), description(description) {}
+
+            bool help_requested() const noexcept { return _help_requested; }
 
             void print_help(std::string app_name) const {
                 std::cout << "Usage: " << app_name << " " << name;
@@ -222,6 +225,11 @@ namespace cliapp {
                     names.push_back(name);
                     descs.push_back(opt.required ? "[required] " : "[optional] " + opt.description);
                 }
+                const bool can_use_short_help = get_option("-h") == nullptr;
+                TrueString::String help_name = TrueString::String(can_use_short_help ? "  --help, -h" : "  --help");
+                if (help_name.get_visual_width() > max_name_width) max_name_width = help_name.get_visual_width();
+                names.push_back(help_name);
+                descs.push_back("Print help message");
 
                 // Print arguments
                 std::cout << "\nArguments:\n";
@@ -241,6 +249,7 @@ namespace cliapp {
             bool parse(int argc, char* argv[], std::string app_name) {
                 // Clear arguments and options provided status
                 _provided = false;
+                _help_requested = false;
                 for (Argument& argument : _arguments) {
                     argument._provided = false;
                     argument._value = "";
@@ -252,6 +261,16 @@ namespace cliapp {
                 // Skip argv[0]: executable name, 
                 // Skip argv[1]: command name
                 for (size_t i = 2; i < argc; i++) {
+                    // Built-in help option (not shown in _options so it must be
+                    // handled before regular option matching).
+                    const std::string token = argv[i];
+                    const bool short_help_available = get_option("-h") == nullptr;
+                    if (token == "--help" || (token == "-h" && short_help_available)) {
+                        _help_requested = true;
+                        print_help(app_name);
+                        return true;
+                    }
+
                     // Option
                     
                     if (argv[i][0] == '-') {
@@ -333,6 +352,7 @@ namespace cliapp {
 
         private:
             bool _parsed = false;
+            bool _help_printed = false;
             std::vector<Command*> _commands;
             std::string _executable_name;
 
@@ -343,6 +363,8 @@ namespace cliapp {
             
             App(std::string name, std::string version, std::string description)
                 : name(name), version(version), description(description) {}
+
+            bool help_printed() const noexcept { return _help_printed; }
 
             // Disable copy constructor and assignment operator
             App(const App&) = delete;
@@ -366,8 +388,10 @@ namespace cliapp {
                 // -----------------------------------------------------------
                 
                 // Clear flags of commands and options
+                _help_printed = false;
                 for (Command* command : this->_commands) {
                     command->_provided = false;
+                    command->_help_requested = false;
                 }
                 for (Option& option : this->_options) {
                     option._provided = false;
@@ -398,7 +422,11 @@ namespace cliapp {
                 // -----------------------------------------------------------
                 // Branch A: Command matched, pass the argv to the command
                 // -----------------------------------------------------------
-                if (user_command) return user_command->parse(argc, argv, name);
+                if (user_command) {
+                    const bool ok = user_command->parse(argc, argv, name);
+                    if (user_command->help_requested()) _help_printed = true;
+                    return ok;
+                }
 
 
                 // -----------------------------------------------------------

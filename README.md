@@ -58,6 +58,34 @@ biomxt <command> [arguments] [options]
 | `compare <input1> <input2>` | 比较两个 `.bmxt` 文件（`-d`, `-l`） |
 | `header <input>` | 读取 `.bmxt` 文件头 |
 
-查看帮助：`biomxt --help`，查看版本：`biomxt --version`。
+查看帮助：`biomxt --help`；查看子命令帮助：`biomxt <command> --help`（`pack` 的 `-h` 是 `--block-height` 的简写，请使用 `--help`）。查看版本：`biomxt --version`。
 
 `compare` 退出码：`0` 表示内容一致，`1` 表示发现差异，`2` 表示参数或文件读取错误。
+
+### `read -m binary` 输出格式
+
+二进制模式向 stdout 输出自描述的小端 BMXB 流，格式如下：
+
+| 偏移 | 大小 | 字段 |
+| --- | --- | --- |
+| 0 | 4 | magic：`BMXB` |
+| 4 | 2 | version（当前为 1，uint16 LE） |
+| 6 | 1 | dtype（与 `biomxt::DataType` 一致：1=int16, 2=int32, 3=int64, 4=float32, 5=float64） |
+| 7 | 1 | reserved（0） |
+| 8 | 4 | 选中行数 nrow（uint32 LE） |
+| 12 | 4 | 选中列数 ncol（uint32 LE） |
+| 16 | 变长 | ncol 个列名：每个为 uint32 LE 长度 + UTF-8 字节 |
+| ... | 变长 | nrow 个行名：每个为 uint32 LE 长度 + UTF-8 字节 |
+| ... | 变长 | nrow × ncol 个单元格值，行优先、小端、按 dtype 编码 |
+
+行列顺序与选择范围以及 head/tail 裁剪规则一致。
+
+## Test 测试
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+关闭测试：配置时传入 `-DBUILD_TESTING=OFF`。

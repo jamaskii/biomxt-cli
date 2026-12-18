@@ -8,6 +8,9 @@
 #include "biomxt/utils/true_string.hpp"
 #include "biomxt/struct/cells.hpp"
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <limits>
 
 
 #ifdef _WIN32
@@ -117,6 +120,155 @@ bool is_shown(const size_t seen, const size_t head_count, const size_t total_cou
     return !(seen > head_count && seen <= tail_begin);
 }
 
+// ---------------------------------------------------------------------------
+// Binary output (BMXB): self-describing little-endian container.
+//
+// Layout:
+//   magic[4]          = "BMXB"
+//   version           = uint16 little-endian (currently 1)
+//   dtype             = uint8 (same codes as biomxt::DataType)
+//   reserved          = uint8 (0)
+//   nrow              = uint32 little-endian (selected rows)
+//   ncol              = uint32 little-endian (selected columns)
+//   ncol column names : each is uint32 little-endian length + bytes
+//   nrow row names    : each is uint32 little-endian length + bytes
+//   cells             : nrow * ncol values, row-major, little-endian
+// ---------------------------------------------------------------------------
+constexpr char kBinaryMagic[4] = {'B', 'M', 'X', 'B'};
+constexpr uint16_t kBinaryVersion = 1;
+
+bool host_is_little_endian() {
+    const uint16_t value = 1;
+    unsigned char bytes[sizeof(value)];
+    std::memcpy(bytes, &value, sizeof(value));
+    return bytes[0] == 1;
+}
+
+bool write_bytes(const void* data, const size_t size) {
+    if (size == 0) return true;
+    std::cout.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    return static_cast<bool>(std::cout);
+}
+
+bool write_u16_le(const uint16_t value) {
+    const char bytes[2] = {
+        static_cast<char>(value & 0xFF),
+        static_cast<char>((value >> 8) & 0xFF),
+    };
+    return write_bytes(bytes, sizeof(bytes));
+}
+
+bool write_u32_le(const uint32_t value) {
+    const char bytes[4] = {
+        static_cast<char>(value & 0xFF),
+        static_cast<char>((value >> 8) & 0xFF),
+        static_cast<char>((value >> 16) & 0xFF),
+        static_cast<char>((value >> 24) & 0xFF),
+    };
+    return write_bytes(bytes, sizeof(bytes));
+}
+
+bool write_u8(const uint8_t value) {
+    const char byte = static_cast<char>(value);
+    return write_bytes(&byte, 1);
+}
+
+bool write_string_le(const std::string& text) {
+    if (text.size() > std::numeric_limits<uint32_t>::max()) return false;
+    return write_u32_le(static_cast<uint32_t>(text.size())) && write_bytes(text.data(), text.size());
+}
+
+bool write_binary_output(
+    biomxt::BiomxtFile& bmxt,
+    const biomxt::FileHeader& header,
+    const std::vector<size_t>& row_numbers,
+    const std::vector<size_t>& col_numbers
+) {
+#ifdef _WIN32
+    SET_BINARY_MODE(FILENO(stdout));
+#endif
+    if (row_numbers.size() > std::numeric_limits<uint32_t>::max() ||
+        col_numbers.size() > std::numeric_limits<uint32_t>::max()) {
+        std::cerr << "Error: Selection is too large for binary output." << std::endl;
+        return false;
+    }
+
+    const bool write_header_ok =
+        write_bytes(kBinaryMagic, sizeof(kBinaryMagic)) &&
+        write_u16_le(kBinaryVersion) &&
+        write_u8(static_cast<uint8_t>(header.dtype)) &&
+        write_u8(0) &&
+        write_u32_le(static_cast<uint32_t>(row_numbers.size())) &&
+        write_u32_le(static_cast<uint32_t>(col_numbers.size()));
+    if (!write_header_ok) {
+        std::cerr << "Error: Failed to write binary header to stdout." << std::endl;
+        return false;
+    }
+
+    const auto& colnames = bmxt.get_column_names();
+    for (const size_t col_num : col_numbers) {
+        if (!write_string_le(colnames[col_num - 1])) {
+            std::cerr << "Error: Failed to write column name to stdout." << std::endl;
+            return false;
+        }
+    }
+    const auto& rownames = bmxt.get_row_names();
+    for (const size_t row_num : row_numbers) {
+        if (!write_string_le(rownames[row_num - 1])) {
+            std::cerr << "Error: Failed to write row name to stdout." << std::endl;
+            return false;
+        }
+    }
+
+    const bool little_endian = host_is_little_endian();
+    std::vector<char> row_data;
+    std::vector<char> compress_buffer;
+    for (const size_t row_num : row_numbers) {
+        if (!bmxt.read_row_data(static_cast<uint32_t>(row_num - 1), row_data, &compress_buffer)) {
+            std::cerr << "Error: Read row " << row_num << " failed: " << bmxt.get_error_message() << std::endl;
+            return false;
+        }
+        try {
+            biomxt::as_cells(row_data, header.dtype, [&](const auto& cells) {
+                using T = typename std::decay_t<decltype(cells)>::value_type;
+                if (little_endian) {
+                    std::vector<T> values;
+                    values.reserve(col_numbers.size());
+                    for (const size_t col_num : col_numbers) {
+                        values.push_back(cells[col_num - 1]);
+                    }
+                    std::cout.write(
+                        reinterpret_cast<const char*>(values.data()),
+                        static_cast<std::streamsize>(values.size() * sizeof(T))
+                    );
+                } else {
+                    for (const size_t col_num : col_numbers) {
+                        const T value = cells[col_num - 1];
+                        unsigned char bytes[sizeof(T)];
+                        std::memcpy(bytes, &value, sizeof(T));
+                        std::reverse(bytes, bytes + sizeof(T));
+                        std::cout.write(reinterpret_cast<const char*>(bytes), static_cast<std::streamsize>(sizeof(T)));
+                    }
+                }
+            });
+        } catch (const std::exception& e) {
+            std::cerr << "Error: Failed to encode row " << row_num << " for binary output: " << e.what() << std::endl;
+            return false;
+        }
+        if (!std::cout) {
+            std::cerr << "Error: Failed to write row " << row_num << " to stdout." << std::endl;
+            return false;
+        }
+    }
+
+    std::cout.flush();
+    if (!std::cout) {
+        std::cerr << "Error: Failed to flush binary output to stdout." << std::endl;
+        return false;
+    }
+    return true;
+}
+
 void validate_range(
     size_t& head_count, const bool head_count_specified, 
     size_t& tail_count, const bool tail_count_specified, 
@@ -161,6 +313,8 @@ bool pick_specified(
         const bool is_row = row_or_column == RowORColumn::ROW;
         const cliapp::Option* num_opt = cmd.get_option(is_row ? "--row-numbers" : "--col-numbers");
         const cliapp::Option* names_opt = cmd.get_option(is_row ? "--row-names" : "--col-names");
+        const bool selection_requested =
+            (num_opt && num_opt->provided()) || (names_opt && names_opt->provided());
         // Pick rows/columns from numbers option
         if (num_opt && num_opt->provided()) {
             pick_ranges(num_opt->values(), header, specified_ranges, row_or_column, specified_sum);
@@ -172,6 +326,10 @@ bool pick_specified(
             }
         }
         if (specified_ranges.empty()) {
+            if (selection_requested) {
+                std::cerr << "Error: No valid or matched " << (is_row ? "rows" : "columns") << " selected." << std::endl;
+                return false;
+            }
             specified_ranges.emplace_back(1, is_row ? header.nrow : header.ncol);
             specified_sum = is_row ? header.nrow : header.ncol;
         }
@@ -194,7 +352,7 @@ bool pick_specified(
         head_count = parsed_head;
         tail_count = parsed_tail;
         validate_range(head_count, head_specified, tail_count, tail_specified, specified_sum, 2, mode == OutputMode::TABLE, all_opt && all_opt->provided());
-        should_show_ellipsis = mode == OutputMode::TABLE && (head_count + tail_count) < specified_sum && !head_specified && !tail_specified;
+        should_show_ellipsis = mode == OutputMode::TABLE && (head_count + tail_count) < specified_sum;
         return true;
 }
 
@@ -248,6 +406,31 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
     bool col_ellipsis = false;
     if (!pick_specified(cmd, mode, specified_cols, specified_cols_sum, head_col_count, tail_col_count, col_ellipsis, bmxt, *header, RowORColumn::COLUMN)) {
         return false;
+    }
+
+    // Binary mode writes a self-describing BMXB stream with metadata.
+    if (mode == OutputMode::BINARY) {
+        std::vector<size_t> output_rows;
+        std::vector<size_t> output_cols;
+        size_t seen = 0;
+        for (const auto& range : specified_rows) {
+            for (const size_t row_num : range) {
+                seen++;
+                if (is_shown(seen, head_row_count, specified_rows_sum, tail_row_count)) {
+                    output_rows.push_back(row_num);
+                }
+            }
+        }
+        seen = 0;
+        for (const auto& range : specified_cols) {
+            for (const size_t col_num : range) {
+                seen++;
+                if (is_shown(seen, head_col_count, specified_cols_sum, tail_col_count)) {
+                    output_cols.push_back(col_num);
+                }
+            }
+        }
+        return write_binary_output(bmxt, *header, output_rows, output_cols);
     }
 
     // Calculate max col_0 and col_x width for table mode
@@ -420,8 +603,6 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                                 const auto& cell = cells[col_num - 1];
                                 if (mode == OutputMode::TABLE) {
                                     row_line += TrueString::String(biomxt::cli::format_cell(cell)).fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
-                                } else if (mode == OutputMode::BINARY) {
-                                    std::cout.write(reinterpret_cast<const char*>(&cell), sizeof(cell));
                                 } else {
                                     row_line += separator;
                                     row_line += biomxt::cli::format_cell(cell);
@@ -430,10 +611,8 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                         }
                     }
                 });
-                if (mode != OutputMode::BINARY) {
-                    std::cout << row_line;
-                    std::cout << std::endl;
-                }
+                std::cout << row_line;
+                std::cout << std::endl;
             }
             
         }

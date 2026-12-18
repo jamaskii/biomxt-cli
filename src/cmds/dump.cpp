@@ -13,6 +13,7 @@
 #include "biomxt/utils/true_string.hpp"
 #include "biomxt/struct/cells.hpp"
 #include "biomxt/cli/utils/path.hpp"
+#include "biomxt/cli/utils/format.hpp"
 
 namespace fs = std::filesystem;
 
@@ -104,6 +105,10 @@ bool biomxt::cli::dump_command(cliapp::Command& cmd) {
     }
     colnames_str += '\n';
     out << colnames_str;
+    if (!out) {
+        std::cerr << "Error: Failed to write header to output file [" << output << "]." << std::endl;
+        return false;
+    }
 
     // Write per row
     const std::vector<std::string>& rownames = bmxt.get_row_names();
@@ -111,7 +116,6 @@ bool biomxt::cli::dump_command(cliapp::Command& cmd) {
     std::string line_str;
     size_t line_str_reserved = 1024 * 1024;
     line_str.reserve(line_str_reserved);
-    char buf[64];
     size_t write_count = 0;
     for (size_t i=0; i<rownames.size(); ++i) {
         line_str.clear();
@@ -122,20 +126,18 @@ bool biomxt::cli::dump_command(cliapp::Command& cmd) {
             std::cerr << "Error: Failed to read row data: " << bmxt.get_error_message() << std::endl;
             return false;
         }
-        biomxt::as_cells(row_data, header->dtype, [&line_str, sep, &buf](auto row) {
-            for (auto cell :row) {
+        biomxt::as_cells(row_data, header->dtype, [&line_str, sep](const auto& row) {
+            for (const auto& cell : row) {
                 line_str += sep;
-                
-                auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), cell);
-                if (ec == std::errc()) {
-                    line_str.append(buf, ptr - buf);
-                } else {
-                    line_str += std::to_string(cell);
-                }
+                line_str += biomxt::cli::format_cell(cell);
             }
         });
         line_str += '\n';
         out.write(line_str.data(), line_str.size());
+        if (!out) {
+            std::cerr << "Error: Failed to write row " << (i + 1) << " to output file [" << output << "]." << std::endl;
+            return false;
+        }
 
         // Check line_str reserved size
         if (line_str.size() > line_str_reserved) {
@@ -151,6 +153,10 @@ bool biomxt::cli::dump_command(cliapp::Command& cmd) {
     }
 
     out.close();
+    if (out.fail()) {
+        std::cerr << "Error: Failed to close output file [" << output << "]." << std::endl;
+        return false;
+    }
     bmxt.close();
 
     std::cout << "Dumped " << write_count << " rows." << std::endl;

@@ -89,6 +89,9 @@ int main(int argc, char *argv[])
     // Check if CLI usage is valid
     if(!app.parse(argc, argv)) return 1;
 
+    // Subcommand help was printed by the parser
+    if (app.help_printed()) return 0;
+
     // Match every command
     if (header.provided()) return biomxt::cli::header_command(header) ? 0 : 1;
     else if (pack.provided()) return biomxt::cli::pack_command(pack) ? 0 : 1;

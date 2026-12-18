@@ -17,6 +17,9 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Enable CTest-driven CLI integration tests (BUILD_TESTING defaults to ON).
+include(CTest)
+
 # ---------------------------------------------------------------------------
 # Third-party Dependencies: libbiomxt
 # ---------------------------------------------------------------------------
@@ -70,3 +73,13 @@ target_link_libraries(biomxt PRIVATE libbiomxt)
 
 # Include directories for the 'biomxt' target (CLI own headers).
 target_include_directories(biomxt PRIVATE include)
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+if(BUILD_TESTING)
+    add_executable(test_cli tests/test_cli.cpp)
+    target_compile_features(test_cli PRIVATE cxx_std_17)
+    add_test(NAME test_cli COMMAND test_cli $<TARGET_FILE:biomxt>)
+endif()
