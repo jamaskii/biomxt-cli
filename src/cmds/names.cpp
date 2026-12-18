@@ -60,7 +60,7 @@ bool biomxt::cli::read_names(cliapp::Command& cmd, size_t which) {
                 }
                 // Check bounds
                 const uint32_t max_count = which == 0 ? header->nrow : header->ncol;
-                if (ranger.first() < 1 || ranger.first() > max_count) {
+                if (ranger.first() < 1 || ranger.last() > max_count) {
                     std::cerr << "Warning: Invalid range [" << range_str << "] is out of bounds, will be ignored." << std::endl;
                     std::cerr << "The " << (which == 0 ? "row" : "column") << " bounds of specified BioMXt(.bmxt) file is 1" << " to " << max_count << std::endl;
                     continue;
@@ -82,15 +82,21 @@ bool biomxt::cli::read_names(cliapp::Command& cmd, size_t which) {
     // Print names from regex option
     const auto* regex_opt = cmd.get_option("--regex");
     if (regex_opt && regex_opt->provided()) {
+        const auto& names = which == 0 ? bmxt.get_row_names() : bmxt.get_column_names();
         for (const auto& regex_opt_value : regex_opt->values()) {
-            size_t index = 0;
-            const auto user_regex = std::regex(regex_opt_value);
-            for (const auto& name : (which == 0 ? bmxt.get_row_names() : bmxt.get_column_names())) {
-                if (std::regex_match(name, user_regex)) {
-                    if (!count_only) std::cout << "[" << index+1 << "] " << name << " " << std::endl;
-                    total_count++;
+            try {
+                const auto user_regex = std::regex(regex_opt_value);
+                size_t index = 0;
+                for (const auto& name : names) {
+                    if (std::regex_match(name, user_regex)) {
+                        if (!count_only) std::cout << "[" << index+1 << "] " << name << " " << std::endl;
+                        total_count++;
+                    }
+                    index++;
                 }
-                index++;
+            } catch (const std::regex_error& e) {
+                std::cerr << "Error: Invalid regex [" << regex_opt_value << "]: " << e.what() << std::endl;
+                return false;
             }
         }
     }

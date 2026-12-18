@@ -2,6 +2,8 @@
 #include "biomxt/biomxt_file.hpp"
 #include "biomxt/cli/utils/range.hpp"
 #include "biomxt/cli/utils/split.hpp"
+#include "biomxt/cli/utils/format.hpp"
+#include "biomxt/cli/utils/parse.hpp"
 #include <regex>
 #include "biomxt/utils/true_string.hpp"
 #include "biomxt/struct/cells.hpp"
@@ -47,8 +49,9 @@ enum class RowORColumn {
  * 
  * @param opt_values Option values
  * @param header File header
- * @param which Which ranges to pick (0 for row, 1 for column)
  * @param container Container to store picked ranges
+ * @param row_or_column Which ranges to pick (row or column)
+ * @param specified_sum Sum of picked range sizes
  */
 void pick_ranges(const std::vector<std::string>& opt_values, const biomxt::FileHeader& header, std::vector<Range>& container, const RowORColumn row_or_column, size_t& specified_sum) {
     for (const auto& opt_value : opt_values) {
@@ -76,25 +79,42 @@ void pick_ranges(const std::vector<std::string>& opt_values, const biomxt::FileH
 }
 
 /**
- * @brief Pick ranges from option values
+ * @brief Pick row/column indices matching names (regex)
  * 
  * @param opt_values Option values
- * @param header File header
- * @param which Which ranges to pick (0 for row, 1 for column)
+ * @param bmxt Opened BioMXt file
  * @param container Container to store picked ranges
+ * @param row_or_column Which names to match (row or column)
+ * @param specified_sum Sum of picked range sizes
+ * @return true on success, false on invalid regex
  */
-void pick_single(const std::vector<std::string>& opt_values, const biomxt::BiomxtFile& bmxt, std::vector<Range>& container, const RowORColumn row_or_column, size_t& specified_sum) {
+bool pick_single(const std::vector<std::string>& opt_values, const biomxt::BiomxtFile& bmxt, std::vector<Range>& container, const RowORColumn row_or_column, size_t& specified_sum) {
+    const auto& names = row_or_column == RowORColumn::ROW ? bmxt.get_row_names() : bmxt.get_column_names();
     for (const auto& opt_value : opt_values) {
-        size_t index = 0;
-        const auto user_regex = std::regex(opt_value);
-        for (const auto& name : (row_or_column == RowORColumn::ROW ? bmxt.get_row_names() : bmxt.get_column_names())) {
-            if (std::regex_match(name, user_regex)) {
-                container.emplace_back(index+1);
-                specified_sum++;
+        try {
+            const auto user_regex = std::regex(opt_value);
+            size_t index = 0;
+            for (const auto& name : names) {
+                if (std::regex_match(name, user_regex)) {
+                    container.emplace_back(index+1);
+                    specified_sum++;
+                }
+                index++;
             }
-            index++;
+        } catch (const std::regex_error& e) {
+            std::cerr << "Error: Invalid regex [" << opt_value << "]: " << e.what() << std::endl;
+            return false;
         }
     }
+    return true;
+}
+
+/**
+ * @brief Check whether the seen-th item is displayed (not hidden by head/tail trimming).
+ */
+bool is_shown(const size_t seen, const size_t head_count, const size_t total_count, const size_t tail_count) {
+    const size_t tail_begin = total_count > tail_count ? total_count - tail_count : 0;
+    return !(seen > head_count && seen <= tail_begin);
 }
 
 void validate_range(
@@ -119,13 +139,15 @@ void validate_range(
         }
     }
 
-    if (head_count + tail_count > max_limit) {
+    if (head_count > max_limit) head_count = max_limit;
+    if (tail_count > max_limit) tail_count = max_limit;
+    if (head_count > max_limit - tail_count) {
         head_count = max_limit;
         tail_count = 0;
     }
 }
 
-void pick_specified(
+bool pick_specified(
     cliapp::Command& cmd,
     const OutputMode& mode,
     std::vector<Range>& specified_ranges, 
@@ -136,28 +158,44 @@ void pick_specified(
     biomxt::BiomxtFile& bmxt, 
     const biomxt::FileHeader& header, 
     const RowORColumn row_or_column) {
-        const cliapp::Option* num_opt = cmd.get_option(row_or_column == RowORColumn::ROW ? "--row-numbers" : "--column-numbers");
-        const cliapp::Option* names_opt = cmd.get_option(row_or_column == RowORColumn::ROW ? "--row-names" : "--column-names");
-        // Pick rows from --row-numbers
+        const bool is_row = row_or_column == RowORColumn::ROW;
+        const cliapp::Option* num_opt = cmd.get_option(is_row ? "--row-numbers" : "--col-numbers");
+        const cliapp::Option* names_opt = cmd.get_option(is_row ? "--row-names" : "--col-names");
+        // Pick rows/columns from numbers option
         if (num_opt && num_opt->provided()) {
-            pick_ranges(num_opt->values(), header, specified_ranges, RowORColumn::ROW, specified_sum);
+            pick_ranges(num_opt->values(), header, specified_ranges, row_or_column, specified_sum);
         }
-        // Pick rows from --row-names
+        // Pick rows/columns from names option
         if (names_opt && names_opt->provided()) {
-            pick_single(names_opt->values(), bmxt, specified_ranges, RowORColumn::ROW, specified_sum);
+            if (!pick_single(names_opt->values(), bmxt, specified_ranges, row_or_column, specified_sum)) {
+                return false;
+            }
         }
         if (specified_ranges.empty()) {
-            specified_ranges.emplace_back(1, row_or_column == RowORColumn::ROW ? header.nrow : header.ncol);
-            specified_sum = row_or_column == RowORColumn::ROW ? header.nrow : header.ncol;
+            specified_ranges.emplace_back(1, is_row ? header.nrow : header.ncol);
+            specified_sum = is_row ? header.nrow : header.ncol;
         }
-        // Check --head-rows and --tail-rows
-        const cliapp::Option* head_opt = cmd.get_option(row_or_column == RowORColumn::ROW ? "--head-rows" : "--head-cols");
-        const cliapp::Option* tail_opt = cmd.get_option(row_or_column == RowORColumn::ROW ? "--tail-rows" : "--tail-cols");
-        const cliapp::Option* all_opt = cmd.get_option(row_or_column == RowORColumn::ROW ? "--all-rows" : "--all-cols");
-        head_count = head_opt->provided() ? std::stoi(head_opt->values()[0]) : 0;
-        tail_count = tail_opt->provided() ? std::stoi(tail_opt->values()[0]) : 0;
-        validate_range(head_count, head_opt->provided(), tail_count, tail_opt->provided(), specified_sum, 2, mode == OutputMode::TABLE, all_opt->provided());
-        should_show_ellipsis = mode == OutputMode::TABLE && (head_count + tail_count) < specified_sum && !head_opt->provided() && !tail_opt->provided();
+        // Check --head-rows/--tail-rows or --head-cols/--tail-cols
+        const cliapp::Option* head_opt = cmd.get_option(is_row ? "--head-rows" : "--head-cols");
+        const cliapp::Option* tail_opt = cmd.get_option(is_row ? "--tail-rows" : "--tail-cols");
+        const cliapp::Option* all_opt = cmd.get_option(is_row ? "--all-rows" : "--all-cols");
+        const bool head_specified = head_opt && head_opt->provided();
+        const bool tail_specified = tail_opt && tail_opt->provided();
+        size_t parsed_head = 0;
+        size_t parsed_tail = 0;
+        if (head_specified && !biomxt::cli::parse_size(head_opt->values()[0], parsed_head)) {
+            std::cerr << "Error: Invalid " << head_opt->name << " value [" << head_opt->values()[0] << "]." << std::endl;
+            return false;
+        }
+        if (tail_specified && !biomxt::cli::parse_size(tail_opt->values()[0], parsed_tail)) {
+            std::cerr << "Error: Invalid " << tail_opt->name << " value [" << tail_opt->values()[0] << "]." << std::endl;
+            return false;
+        }
+        head_count = parsed_head;
+        tail_count = parsed_tail;
+        validate_range(head_count, head_specified, tail_count, tail_specified, specified_sum, 2, mode == OutputMode::TABLE, all_opt && all_opt->provided());
+        should_show_ellipsis = mode == OutputMode::TABLE && (head_count + tail_count) < specified_sum && !head_specified && !tail_specified;
+        return true;
 }
 
 
@@ -198,7 +236,9 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
     size_t head_row_count = 0;
     size_t tail_row_count = 0;
     bool row_ellipsis = false;
-    pick_specified(cmd, mode, specified_rows, specified_rows_sum, head_row_count, tail_row_count, row_ellipsis, bmxt, *header, RowORColumn::ROW);
+    if (!pick_specified(cmd, mode, specified_rows, specified_rows_sum, head_row_count, tail_row_count, row_ellipsis, bmxt, *header, RowORColumn::ROW)) {
+        return false;
+    }
 
     // Check target columns
     std::vector<Range> specified_cols;
@@ -206,39 +246,73 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
     size_t head_col_count = 0;
     size_t tail_col_count = 0;
     bool col_ellipsis = false;
-    pick_specified(cmd, mode, specified_cols, specified_cols_sum, head_col_count, tail_col_count, col_ellipsis, bmxt, *header, RowORColumn::COLUMN);
+    if (!pick_specified(cmd, mode, specified_cols, specified_cols_sum, head_col_count, tail_col_count, col_ellipsis, bmxt, *header, RowORColumn::COLUMN)) {
+        return false;
+    }
 
     // Calculate max col_0 and col_x width for table mode
     size_t col_0_width = 0;
     size_t col_x_width = 0;
-    size_t col_x_count = 0;
     if (mode == OutputMode::TABLE) {
         // Calculate col_0_width
         size_t seen_rows = 0;
         for (const auto& range : specified_rows) {
             for (const size_t number : range) {
                 seen_rows++;
-                if (!(seen_rows > head_row_count && seen_rows <= specified_rows_sum - tail_row_count)) {
+                if (is_shown(seen_rows, head_row_count, specified_rows_sum, tail_row_count)) {
                     size_t width = TrueString::String("[" + std::to_string(number) + "]" + bmxt.get_row_names()[number-1]).get_visual_width();
                     if (width > col_0_width) col_0_width = width;
                 }
             }
         }
-        // Calculate col_x_width
+        // Calculate col_x_width from column headers
         size_t seen_cols = 0;
         for (const auto& range : specified_cols) {
             for (const size_t number : range) {
                 seen_cols++;
-                if (!(seen_cols > head_col_count && seen_cols <= specified_cols_sum - tail_col_count)) {
+                if (is_shown(seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
                     size_t width = TrueString::String("[" + std::to_string(number) + "]" + bmxt.get_column_names()[number-1]).get_visual_width();
                     if (width > col_x_width) col_x_width = width;
-                    col_x_count++;
                 }
             }
         }
+        // Widen col_x_width so displayed numeric values are never truncated.
+        size_t max_cell_width = 0;
+        std::vector<char> width_row_data;
+        std::vector<char> width_compress_buffer;
+        size_t width_seen_rows = 0;
+        for (const auto& range : specified_rows) {
+            for (const size_t row_num : range) {
+                width_seen_rows++;
+                if (!is_shown(width_seen_rows, head_row_count, specified_rows_sum, tail_row_count)) {
+                    continue;
+                }
+                if (!bmxt.read_row_data(static_cast<uint32_t>(row_num - 1), width_row_data, &width_compress_buffer)) {
+                    std::cerr << "Error: Read row " << row_num << " failed: " << bmxt.get_error_message() << std::endl;
+                    return false;
+                }
+                biomxt::as_cells(width_row_data, header->dtype, [&](const auto& cells) {
+                    size_t width_seen_cols = 0;
+                    for (const auto& col_range : specified_cols) {
+                        for (const size_t col_num : col_range) {
+                            width_seen_cols++;
+                            if (!is_shown(width_seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
+                                continue;
+                            }
+                            const std::string cell_str = biomxt::cli::format_cell(cells[col_num - 1]);
+                            if (cell_str.size() > max_cell_width) max_cell_width = cell_str.size();
+                        }
+                    }
+                });
+            }
+        }
+        if (max_cell_width > col_x_width) col_x_width = max_cell_width;
+        col_0_width += 2;
+        col_x_width += 2;
+    } else {
+        col_0_width += 2;
+        col_x_width += 2;
     }
-    col_0_width += 2;
-    col_x_width += 2;
 
     // Print table header
     const size_t ellipsis_col_width = 5;
@@ -257,7 +331,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
         for (const auto& range : specified_cols) {
             for (const size_t col_num : range) {
                 seen_cols++;
-                if (seen_cols > head_col_count && seen_cols <= specified_cols_sum - tail_col_count) {
+                if (!is_shown(seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
                     if (!shown_ellipsis && col_ellipsis) {
                         colnames_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
                         shown_ellipsis = true;
@@ -292,7 +366,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
             seen_rows++;
             std::string row_line;
             // Ellipsis row
-            if (seen_rows > head_row_count && seen_rows <= specified_rows_sum - tail_row_count) {
+            if (!is_shown(seen_rows, head_row_count, specified_rows_sum, tail_row_count)) {
                 if (!shown_row_ellipsis && row_ellipsis) {
                     row_line += TrueString::String("...").fix_width(col_0_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::LEFT);
                     for (size_t i = 0; i < head_col_count; i++) {
@@ -316,7 +390,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                 }
 
                 // Row cells
-                if(!bmxt.read_row_data(row_num - 1, row_data, &compress_buffer)) {
+                if(!bmxt.read_row_data(static_cast<uint32_t>(row_num - 1), row_data, &compress_buffer)) {
                     std::cerr << "Error: Read row " << row_num << " failed: " << bmxt.get_error_message() << std::endl;
                     return false;
                 }
@@ -325,6 +399,7 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                     &row_line, 
                     &head_col_count, 
                     &tail_col_count, 
+                    &specified_cols,
                     &specified_cols_sum, 
                     &col_ellipsis, 
                     &ellipsis_col_width, 
@@ -333,26 +408,24 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                 ](const auto& cells){
                     size_t seen_cols = 0;
                     bool shown_col_ellipsis = false;
-                    for (const auto& cell : cells) {
-                        seen_cols++;
-                        if (seen_cols > head_col_count && seen_cols <= specified_cols_sum - tail_col_count) {
-                            if (!shown_col_ellipsis && col_ellipsis) {
-                                row_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
-                                shown_col_ellipsis = true;
-                            }
-                        } else {
-                            if (mode == OutputMode::TABLE) {
-                                row_line += TrueString::String(std::to_string(cell)).fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
-                            } else if (mode == OutputMode::BINARY) {
-
-                                std::cout.write(reinterpret_cast<const char*>(&cell), sizeof(cell));
+                    for (const auto& col_range : specified_cols) {
+                        for (const size_t col_num : col_range) {
+                            seen_cols++;
+                            if (!is_shown(seen_cols, head_col_count, specified_cols_sum, tail_col_count)) {
+                                if (!shown_col_ellipsis && col_ellipsis) {
+                                    row_line += TrueString::String("...").fix_width(ellipsis_col_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                                    shown_col_ellipsis = true;
+                                }
                             } else {
-                                row_line += separator;
-                                row_line += std::to_string(cell);
-                                
-                                // if (mode == OutputMode::LINE) row_line += " ";
-                                // else if (mode == OutputMode::CSV) row_line += ",";
-                                // else if (mode == OutputMode::TSV) row_line += "\t";
+                                const auto& cell = cells[col_num - 1];
+                                if (mode == OutputMode::TABLE) {
+                                    row_line += TrueString::String(biomxt::cli::format_cell(cell)).fix_width(col_x_width, TrueString::EllipsisPos::RIGHT, TrueString::Alignment::MIDDLE);
+                                } else if (mode == OutputMode::BINARY) {
+                                    std::cout.write(reinterpret_cast<const char*>(&cell), sizeof(cell));
+                                } else {
+                                    row_line += separator;
+                                    row_line += biomxt::cli::format_cell(cell);
+                                }
                             }
                         }
                     }
@@ -361,7 +434,6 @@ bool biomxt::cli::read_command(cliapp::Command& cmd) {
                     std::cout << row_line;
                     std::cout << std::endl;
                 }
-                // if (mode != OutputMode::LINE) 
             }
             
         }

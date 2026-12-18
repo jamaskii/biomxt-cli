@@ -59,3 +59,5 @@ biomxt <command> [arguments] [options]
 | `header <input>` | 读取 `.bmxt` 文件头 |
 
 查看帮助：`biomxt --help`，查看版本：`biomxt --version`。
+
+`compare` 退出码：`0` 表示内容一致，`1` 表示发现差异，`2` 表示参数或文件读取错误。

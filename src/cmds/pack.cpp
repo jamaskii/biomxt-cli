@@ -6,10 +6,13 @@
 #include <charconv>
 #include <iostream>
 #include <iomanip>
+#include <limits>
 #include <unordered_map>
 #include "biomxt/biomxt_file.hpp"
 #include "biomxt/biomxt_converter.hpp"
 #include "biomxt/utils/csv_parser.hpp"
+#include "biomxt/cli/utils/parse.hpp"
+#include "biomxt/cli/utils/path.hpp"
 
 namespace fs = std::filesystem;
 
@@ -92,6 +95,10 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
     // Check output file
     const cliapp::Option* output_opt = cmd.get_option("--output");
     std::string output = output_opt && output_opt->provided() ? output_opt->values().back() : fs::path(input->value()).replace_extension(".bmxt").string();
+    if (biomxt::cli::same_file(input->value(), output)) {
+        std::cerr << "Error: Output file cannot be the same as input file." << std::endl;
+        return false;
+    }
     
     // Check output file exists
     const cliapp::Option* overwrite_opt = cmd.get_option("--overwrite");
@@ -131,6 +138,10 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
     const cliapp::Option* dtype_opt = cmd.get_option("--data-type");
     if (dtype_opt && dtype_opt->provided()) {
         dtype = biomxt::dtype_from_string(dtype_opt->values().back());
+        if (dtype == biomxt::DataType::UNKNOWN) {
+            std::cerr << "Error: Invalid data type [" << dtype_opt->values().back() << "]. Please use one of [int16, int32, int64, float32, float64]." << std::endl;
+            return false;
+        }
     }
 
     // Confirm compression algorithm
@@ -138,26 +149,32 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
     const cliapp::Option* algo_opt = cmd.get_option("--algorithm");
     if (algo_opt && algo_opt->provided()) {
         algo = biomxt::algo_from_string(algo_opt->values().back());
+        if (algo == biomxt::CompressAlgorithm::INVALID) {
+            std::cerr << "Error: Invalid compression algorithm [" << algo_opt->values().back() << "]. Please use one of [zstd, gzip, lz4]." << std::endl;
+            return false;
+        }
     }
     
     // Confirm block width and height
     uint32_t block_width = 512;
     const cliapp::Option* block_width_opt = cmd.get_option("--block-width");
     if (block_width_opt && block_width_opt->provided()) {
-        try{
-            block_width = std::stoul(block_width_opt->values().back());
-        } catch (...) {
-            std::cerr << "Error: Invalid block width value [" << block_width_opt->values().back() << "]. Use default value 512." << std::endl;
+        size_t parsed = 0;
+        if (!biomxt::cli::parse_size(block_width_opt->values().back(), parsed) || parsed == 0 || parsed > std::numeric_limits<uint32_t>::max()) {
+            std::cerr << "Error: Invalid block width value [" << block_width_opt->values().back() << "]." << std::endl;
+            return false;
         }
+        block_width = static_cast<uint32_t>(parsed);
     }
     uint32_t block_height = 512;
     const cliapp::Option* block_height_opt = cmd.get_option("--block-height");
     if (block_height_opt && block_height_opt->provided()) {
-        try{
-            block_height = std::stoul(block_height_opt->values().back());
-        } catch (...) {
-            std::cerr << "Error: Invalid block height value [" << block_height_opt->values().back() << "]. Use default value 512." << std::endl;
+        size_t parsed = 0;
+        if (!biomxt::cli::parse_size(block_height_opt->values().back(), parsed) || parsed == 0 || parsed > std::numeric_limits<uint32_t>::max()) {
+            std::cerr << "Error: Invalid block height value [" << block_height_opt->values().back() << "]." << std::endl;
+            return false;
         }
+        block_height = static_cast<uint32_t>(parsed);
     }
     
     // Run conversion

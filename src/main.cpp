@@ -93,7 +93,7 @@ int main(int argc, char *argv[])
     if (header.provided()) return biomxt::cli::header_command(header) ? 0 : 1;
     else if (pack.provided()) return biomxt::cli::pack_command(pack) ? 0 : 1;
     else if (dump.provided()) return biomxt::cli::dump_command(dump) ? 0 : 1;
-    else if (compare.provided()) return biomxt::cli::compare_command(compare) ? 0 : 1;
+    else if (compare.provided()) return biomxt::cli::compare_command(compare);
     else if (rownames.provided()) return biomxt::cli::rownames_command(rownames) ? 0 : 1;
     else if (colnames.provided()) return biomxt::cli::colnames_command(colnames) ? 0 : 1;
     else if (read.provided()) return biomxt::cli::read_command(read) ? 0 : 1;

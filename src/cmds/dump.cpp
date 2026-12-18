@@ -12,6 +12,7 @@
 #include "biomxt/utils/csv_parser.hpp"
 #include "biomxt/utils/true_string.hpp"
 #include "biomxt/struct/cells.hpp"
+#include "biomxt/cli/utils/path.hpp"
 
 namespace fs = std::filesystem;
 
@@ -32,7 +33,7 @@ bool biomxt::cli::dump_command(cliapp::Command& cmd) {
     // Check output file
     const cliapp::Option* output_opt = cmd.get_option("--output");
     std::string output = output_opt && output_opt->provided() ? output_opt->values().back() : fs::path(input->value()).replace_extension(".csv").string();
-    if (output == input->value()) {
+    if (biomxt::cli::same_file(input->value(), output)) {
         std::cerr << "Error: Output file cannot be the same as input file." << std::endl;
         return false;
     }

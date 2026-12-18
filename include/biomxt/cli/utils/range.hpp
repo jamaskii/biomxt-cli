@@ -28,14 +28,16 @@ public:
         const bool no_dash = dash_pos == std::string::npos;
 
         // Parse start
-        const auto result1 = std::from_chars(range_str.c_str(), range_str.c_str() + (no_dash ? range_str.size() : dash_pos), _first);
-        if (result1.ec != std::errc()) return;
+        const char* const first_end = range_str.c_str() + (no_dash ? range_str.size() : dash_pos);
+        const auto result1 = std::from_chars(range_str.c_str(), first_end, _first);
+        if (result1.ec != std::errc() || result1.ptr != first_end) return;
 
         // Parse end
         if (no_dash) _last = _first;
         else {
-            const auto result2 = std::from_chars(range_str.c_str() + dash_pos + 1, range_str.c_str() + range_str.size(), _last);
-            if (result2.ec != std::errc()) return;
+            const char* const range_end = range_str.c_str() + range_str.size();
+            const auto result2 = std::from_chars(range_str.c_str() + dash_pos + 1, range_end, _last);
+            if (result2.ec != std::errc() || result2.ptr != range_end) return;
         }
 
         _valid = _first <= _last;

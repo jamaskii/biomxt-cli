@@ -49,8 +49,11 @@ namespace cliapp {
              */
             static void printw(const std::string& text, size_t width, size_t padding_left = 0, size_t padding_right = 0) {
                 TrueString::String cs(text);
+                const std::string limited = cs.limit_width(width, TrueString::EllipsisPos::MIDDLE);
+                const size_t visual_width = TrueString::String(limited).get_visual_width();
                 std::cout << std::string(padding_left, ' ');
-                std::cout << cs.limit_width(width, TrueString::EllipsisPos::MIDDLE);
+                std::cout << limited;
+                if (visual_width < width) std::cout << std::string(width - visual_width, ' ');
                 std::cout << std::string(padding_right, ' ');
             }
     };
