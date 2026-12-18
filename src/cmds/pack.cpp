@@ -6,7 +6,6 @@
 #include <charconv>
 #include <iostream>
 #include <iomanip>
-#include "zstd.h"
 #include "biomxt/biomxt_file.hpp"
 #include "biomxt/biomxt_converter.hpp"
 #include "biomxt/utils/csv_parser.hpp"
