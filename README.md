@@ -1,4 +1,4 @@
-# bioxmt-cli
+# biomxt-cli
 
 Command-line tool for BioMXt (.bmxt): high-performance 2D matrix block-compression for bioinformatics.
 

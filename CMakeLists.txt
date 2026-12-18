@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 # Command-line interface of BioMXt.
-project(bioxmt-cli VERSION 0.1.0 LANGUAGES CXX)
+project(biomxt-cli VERSION 0.1.0 LANGUAGES CXX)
 
 # ---------------------------------------------------------------------------
 # Compiler Specific Configurations
@@ -56,7 +56,7 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # ---------------------------------------------------------------------------
-# bioxmt-cli Target Configuration
+# biomxt-cli Target Configuration
 # ---------------------------------------------------------------------------
 
 # Recursively collect all source files within the CLI source directory.
