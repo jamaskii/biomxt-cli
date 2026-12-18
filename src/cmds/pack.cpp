@@ -6,11 +6,59 @@
 #include <charconv>
 #include <iostream>
 #include <iomanip>
+#include <unordered_map>
 #include "biomxt/biomxt_file.hpp"
 #include "biomxt/biomxt_converter.hpp"
 #include "biomxt/utils/csv_parser.hpp"
 
 namespace fs = std::filesystem;
+
+/**
+ * @brief Report duplicate row/column names of a converted .bmxt file.
+ *
+ * libbiomxt allows duplicate names and resolves name-based lookups to the
+ * first occurrence; the CLI is responsible for warning about them on pack.
+ */
+static void warn_duplicate_names(const std::string& bmxt_path) {
+    biomxt::BiomxtFile file(bmxt_path);
+    if (!file.is_open()) {
+        std::cerr << "Warning: Failed to open output file for duplicate name check: "
+                  << file.get_error_message() << std::endl;
+        return;
+    }
+
+    const auto check = [](const char* kind, const std::vector<std::string>& names) {
+        constexpr size_t kMaxReported = 20;
+        std::unordered_map<std::string, uint32_t> first_index;
+        std::unordered_map<std::string, uint32_t> counts;
+        std::vector<std::string> duplicated;
+        first_index.reserve(names.size());
+        counts.reserve(names.size());
+        for (size_t i = 0; i < names.size(); ++i) {
+            const std::string& name = names[i];
+            auto inserted = first_index.emplace(name, static_cast<uint32_t>(i));
+            uint32_t& count = counts[name];
+            ++count;
+            if (!inserted.second && count == 2) {
+                duplicated.push_back(name);
+            }
+        }
+        for (size_t i = 0; i < duplicated.size() && i < kMaxReported; ++i) {
+            const std::string& name = duplicated[i];
+            std::cerr << "Warning: Duplicate " << kind << " name [" << name
+                      << "] (first at index " << (first_index[name] + 1)
+                      << ", " << counts[name] << " occurrences); lookups return the first occurrence."
+                      << std::endl;
+        }
+        if (duplicated.size() > kMaxReported) {
+            std::cerr << "Warning: " << (duplicated.size() - kMaxReported)
+                      << " more duplicated " << kind << " names not shown." << std::endl;
+        }
+    };
+
+    check("row", file.get_row_names());
+    check("column", file.get_column_names());
+}
 
 
 
@@ -158,6 +206,9 @@ bool biomxt::cli::pack_command(cliapp::Command& cmd) {
         std::cerr << "Error: " << e.what() << std::endl;
         return false;
     }
+
+    // libbiomxt allows duplicate names; warn here in the CLI on pack.
+    warn_duplicate_names(output);
 
     std::cout << "Row count: " << header.nrow << std::endl;
     std::cout << "Col count: " << header.ncol << std::endl;

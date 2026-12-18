@@ -50,7 +50,7 @@ biomxt <command> [arguments] [options]
 
 | 命令 | 说明 |
 | --- | --- |
-| `pack <input>` | 将 CSV/TSV 打包为 `.bmxt`（`-o`, `-w`, `-h`, `-a zstd(default)/gzip/lz4`, `-s`, `-t`, `-f`） |
+| `pack <input>` | 将 CSV/TSV 打包为 `.bmxt`（`-o`, `-w`, `-h`, `-a zstd(default)/gzip/lz4`, `-s`, `-t`, `-f`）；遇到重复的行名/列名会告警，按名称查找时使用首次出现的位置 |
 | `dump <input>` | 将 `.bmxt` 导出为 CSV/TSV（`-o`, `-s`, `-f`） |
 | `read <input>` | 读取指定行列（`-r`, `-R`, `-c`, `-C`, `-m`, `-hr`, `-tr`, `-hc`, `-tc`, `-ar`, `-ac`） |
 | `colnames <input>` | 读取列名（`-n`, `-e`, `-c`） |
