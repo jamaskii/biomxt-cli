@@ -1,0 +1,172 @@
+#include "biomxt/cli/cmds/pack.hpp"
+#include <string>
+#include <vector>
+#include <filesystem>
+#include <chrono>
+#include <charconv>
+#include <iostream>
+#include <iomanip>
+#include "zstd.h"
+#include "biomxt/biomxt_file.hpp"
+#include "biomxt/biomxt_converter.hpp"
+#include "biomxt/utils/csv_parser.hpp"
+
+namespace fs = std::filesystem;
+
+
+
+/**
+ * @brief Pack a CSV file into a BioXT format.
+ * 
+ * @param cmd The CLI command object.
+ * @return true if the command is successfully executed, false otherwise.
+ */
+bool biomxt::cli::pack_command(cliapp::Command& cmd) {
+    // Check if input file exists
+    const cliapp::Argument* input = cmd.get_argument("input");
+    if (!input || !input->provided()) {
+        std::cerr << "Error: Input file path is required." << std::endl;
+        return false;
+    }
+    if (!std::filesystem::exists(input->value())) {
+        std::cerr << "Error: Input file [" << input->value() << "] does not exist." << std::endl;
+        return false;
+    }
+    int64_t input_size = -1;
+    try {
+        input_size = std::filesystem::file_size(input->value());
+    } catch (...) {
+        std::cerr << "Warning: Failed to get input file size." << std::endl;
+    }
+
+    // Check output file
+    const cliapp::Option* output_opt = cmd.get_option("--output");
+    std::string output = output_opt && output_opt->provided() ? output_opt->values().back() : fs::path(input->value()).replace_extension(".bmxt").string();
+    
+    // Check output file exists
+    const cliapp::Option* overwrite_opt = cmd.get_option("--overwrite");
+    if (std::filesystem::exists(output) && (!overwrite_opt || !overwrite_opt->provided())) {
+        std::cerr << "Error: Output file already exists." << std::endl;
+        return false;
+    }
+
+    // Make output directory
+    if (!fs::path(output).parent_path().empty()) {
+        if (!std::filesystem::exists(fs::path(output).parent_path())) {
+            if (!std::filesystem::create_directories(fs::path(output).parent_path())) {
+                std::cerr << "Error: Failed to create output directory." << std::endl;
+                return false;
+            }
+        }
+    }
+
+    // Confirm separator
+    char sep = ',';
+    const cliapp::Option* sep_opt = cmd.get_option("--separator");
+    if (sep_opt && sep_opt->provided()) {
+        if (sep_opt->values().back() == ",") sep = ',';
+        else if (sep_opt->values().back() == "\\t") sep = '\t';
+        else {
+            std::cerr << "Warning: Invalid separator, use comma as default." << std::endl;
+            sep = ',';
+        }
+    } else {
+        const std::string ext = fs::path(input->value()).extension().string();
+        if (ext == ".tsv" || ext == ".TSV") sep = '\t';
+        else sep = ',';
+    }
+
+    // Confirm data type
+    biomxt::DataType dtype = biomxt::DataType::FLOAT32;
+    const cliapp::Option* dtype_opt = cmd.get_option("--data-type");
+    if (dtype_opt && dtype_opt->provided()) {
+        dtype = biomxt::dtype_from_string(dtype_opt->values().back());
+    }
+
+    // Confirm compression algorithm
+    biomxt::CompressAlgorithm algo = biomxt::CompressAlgorithm::ZSTD;
+    const cliapp::Option* algo_opt = cmd.get_option("--algorithm");
+    if (algo_opt && algo_opt->provided()) {
+        algo = biomxt::algo_from_string(algo_opt->values().back());
+    }
+    
+    // Confirm block width and height
+    uint32_t block_width = 512;
+    const cliapp::Option* block_width_opt = cmd.get_option("--block-width");
+    if (block_width_opt && block_width_opt->provided()) {
+        try{
+            block_width = std::stoul(block_width_opt->values().back());
+        } catch (...) {
+            std::cerr << "Error: Invalid block width value [" << block_width_opt->values().back() << "]. Use default value 512." << std::endl;
+        }
+    }
+    uint32_t block_height = 512;
+    const cliapp::Option* block_height_opt = cmd.get_option("--block-height");
+    if (block_height_opt && block_height_opt->provided()) {
+        try{
+            block_height = std::stoul(block_height_opt->values().back());
+        } catch (...) {
+            std::cerr << "Error: Invalid block height value [" << block_height_opt->values().back() << "]. Use default value 512." << std::endl;
+        }
+    }
+    
+    // Run conversion
+    // Print params
+    std::cout << "---- Conversion Parameters ----" << std::endl;
+    std::cout << "Input: " << input->value() << std::endl;
+    if (input_size > 0) {
+        std::cout << "Input file size: " << input_size << " bytes" << std::endl;
+    }
+    std::cout << "Output: " << output << std::endl;
+    std::cout << "Block width: " << block_width << std::endl;
+    std::cout << "Block height: " << block_height << std::endl;
+    std::cout << "Separator: " << sep << std::endl;
+    std::cout << "Data type: " << biomxt::dtype_to_string(dtype) << std::endl;
+    std::cout << "Compression algo: " << biomxt::algo_to_string(algo) << std::endl;
+    std::cout << "-------------------------------" << std::endl;
+    std::cout << "Converting..." << std::endl;
+
+    auto start_time = cliapp::get_timestamp();
+
+    // Convert
+    biomxt::FileHeader header;
+    try {
+        std::vector<std::string> warnings;
+        switch (dtype) {
+            case biomxt::DataType::INT16:
+                header = biomxt::csv_to_bmxt<int16_t>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                break;
+            case biomxt::DataType::INT32:
+                header = biomxt::csv_to_bmxt<int32_t>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                break;
+            case biomxt::DataType::INT64:
+                header = biomxt::csv_to_bmxt<int64_t>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                break;
+            case biomxt::DataType::FLOAT32:
+                header = biomxt::csv_to_bmxt<float>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                break;
+            case biomxt::DataType::FLOAT64:
+                header = biomxt::csv_to_bmxt<double>(input->value(), output, block_width, block_height, sep, algo, warnings);
+                break;
+            default:
+                throw std::runtime_error("biomxt::csv_to_bmxt: Invalid data type.");
+        }
+        for (const std::string &warn : warnings)
+        {
+            std::cerr << "Warning: " << warn << std::endl;
+        }
+    } catch (const std::exception &e) {
+        std::cerr << "Error: " << e.what() << std::endl;
+        return false;
+    }
+
+    std::cout << "Row count: " << header.nrow << std::endl;
+    std::cout << "Col count: " << header.ncol << std::endl;
+    std::cout << "Block count: " << header.block_count << std::endl;
+
+    auto end_time = cliapp::get_timestamp();
+    std::cout << "Time cost: " << (end_time - start_time)/1000.0 << " s" << std::endl;
+
+    std::cout << "Conversion completed successfully." << std::endl;
+    return true;
+}
